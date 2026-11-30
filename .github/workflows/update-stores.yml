@@ -15,9 +15,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install osmium
+      - run: pip install osmium && sudo apt-get install -y -q osmium-tool
       - run: curl -fsSL --retry 3 -o taiwan.osm.pbf https://download.geofabrik.de/asia/taiwan-latest.osm.pbf
-      - run: python scripts/build_stores.py taiwan.osm.pbf stores.json
+      - run: osmium tags-filter taiwan.osm.pbf nwr/shop=convenience nwr/brand:wikidata=Q259340 -o shops.osm.pbf
+      - run: python scripts/build_stores.py shops.osm.pbf stores.json
       - name: Commit if changed
         run: |
           git config user.name "github-actions[bot]"
@@ -25,4 +26,5 @@ jobs:
           git add stores.json
           git diff --cached --quiet && exit 0
           git commit -m "Update stores.json"
+          git pull --rebase
           git push

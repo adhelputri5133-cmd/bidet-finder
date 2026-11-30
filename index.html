@@ -767,7 +767,7 @@ textarea{width:100%;font:inherit;font-size:16px;border:1px solid var(--line);bor
   <p id="cnt"></p>
   <p>標記只存在這支手機的瀏覽器裡。換手機或清除瀏覽資料前，先匯出備份。</p>
   <div class="row"><button type="button" id="exp">匯出備份</button><label style="flex:1"><button type="button" id="impBtn" style="width:100%">匯入備份</button><input type="file" id="imp" accept=".json,application/json" hidden></label></div>
-  <p class="small">門市資料來自 OpenStreetMap，可能缺少少數新開或改址的門市。地圖 © OpenStreetMap 貢獻者。</p>
+  <p class="small" id="src">門市資料來自 OpenStreetMap，每週更新一次，可能缺少少數新開或改址的門市。地圖 © OpenStreetMap 貢獻者。</p>
   <div class="row"><button type="button" id="moreClose" class="primary">關閉</button></div>
 </div></dialog>
 
@@ -858,22 +858,38 @@ async function fetchStores(c,R){
   throw lastErr;
 }
 
+let allStores=null;
+async function loadAll(){
+  if(allStores)return allStores;
+  const res=await fetch('stores.json',{cache:'no-cache'});
+  if(!res.ok)throw new Error('HTTP '+res.status);
+  const j=await res.json();
+  allStores=j.stores.map(a=>({id:a[0],lat:a[1],lon:a[2],name:a[3],addr:a[4],tags:{toilets:a[5]}}));
+  allStores.updated=j.updated;
+  return allStores;
+}
+
 async function refresh(){
   if(!me)return;
-  const R=Math.max(+$('#radius').value,1000);
-  if(fetchedFor&&hav(fetchedFor.c,me)<150&&fetchedFor.R>=R){render();return}
+  const R=+$('#radius').value;
   status('正在找附近的 7-ELEVEN…');
+  let src='';
   try{
-    stores=await fetchStores(me,Math.max(R,2000));
-    fetchedFor={c:me,R:Math.max(R,2000)};
-    save(CACHE,{c:me,stores,at:Date.now()});
-    const n=stores.filter(s=>hav(me,s)<=+$('#radius').value).length;
-    status(n?'找到 '+n+' 家，最近的在上面。點「標記」記下廁所和免治。':'範圍內沒有門市。');
+    const all=await loadAll();
+    stores=all.filter(s=>hav(me,s)<=3000);src='list';
   }catch(e){
-    const c=load(CACHE,null);
-    if(c&&c.stores){stores=c.stores;status('網路不穩，先顯示上次查到的門市。',true)}
-    else status('查不到門市資料（網路或資料服務忙線）。稍後按「重新定位」再試。',true);
+    try{
+      if(!(fetchedFor&&hav(fetchedFor.c,me)<150)){stores=await fetchStores(me,3000);fetchedFor={c:me}}
+      src='live';
+    }catch(e2){
+      const c=load(CACHE,null);
+      if(c&&c.stores){stores=c.stores;status('網路不穩，先顯示上次查到的門市。',true);render();return}
+      status('查不到門市資料。請確認手機有網路，稍後按「重新定位」再試。',true);render();return;
+    }
   }
+  save(CACHE,{c:me,stores,at:Date.now()});
+  const n=stores.filter(s=>hav(me,s)<=R).length;
+  status(n?'找到 '+n+' 家，最近的在上面。點「標記」記下廁所和免治。':'範圍內沒有門市，試試把範圍調大。');
   render();
 }
 
@@ -899,6 +915,7 @@ function locate(){
 map.on('click',e=>setMe(e.latlng.lat,e.latlng.lng,0,true));
 $('#locate').onclick=locate;
 $('#radius').onchange=()=>{if(me)setMe(me.lat,me.lon);else render()};
+loadAll().catch(()=>{});
 document.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{filter=b.dataset.f;document.querySelectorAll('.chip').forEach(x=>x.setAttribute('aria-pressed',x===b));render()});
 
 // marking
@@ -925,7 +942,7 @@ $('#markForm').addEventListener('submit',e=>{
 });
 
 // backup
-$('#more').onclick=()=>{const v=Object.values(marks);$('#cnt').textContent='已標記 '+v.length+' 家，其中 '+v.filter(m=>m.bidet==='yes').length+' 家有免治。';$('#moreDlg').showModal()};
+$('#more').onclick=()=>{if(allStores?.updated)$('#src').textContent='門市資料來自 OpenStreetMap（全台 '+allStores.length+' 家，'+allStores.updated+' 更新），可能缺少少數新開或改址的門市。地圖 © OpenStreetMap 貢獻者。';const v=Object.values(marks);$('#cnt').textContent='已標記 '+v.length+' 家，其中 '+v.filter(m=>m.bidet==='yes').length+' 家有免治。';$('#moreDlg').showModal()};
 $('#moreClose').onclick=()=>$('#moreDlg').close();
 $('#exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(marks,null,1)],{type:'application/json'}));a.download='沖水器地圖-標記備份.json';document.body.appendChild(a);a.click();a.remove()};
 $('#impBtn').onclick=()=>$('#imp').click();

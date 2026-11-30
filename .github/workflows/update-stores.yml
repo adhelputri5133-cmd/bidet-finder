@@ -16,7 +16,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install osmium && sudo apt-get install -y -q osmium-tool
-      - run: curl -fsSL --retry 3 -o taiwan.osm.pbf https://download.geofabrik.de/asia/taiwan-latest.osm.pbf
+      - run: curl -fsSL --retry 5 --retry-delay 30 --retry-all-errors -o taiwan.osm.pbf https://download.geofabrik.de/asia/taiwan-latest.osm.pbf
       - run: osmium tags-filter taiwan.osm.pbf nwr/shop=convenience nwr/brand:wikidata=Q259340 -o shops.osm.pbf
       - run: python scripts/build_stores.py shops.osm.pbf stores.json
       - name: Commit if changed

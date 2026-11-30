@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#0b7a4b"/>
+  <rect y="452" width="171" height="60" fill="#f26b1d"/><rect x="171" y="452" width="170" height="60" fill="#d8262f"/><rect x="341" y="452" width="171" height="60" fill="#0b7a4b"/>
+  <!-- tank -->
+  <rect x="300" y="96" width="92" height="170" rx="18" fill="#ffffff"/>
+  <!-- bowl -->
+  <path d="M110 250 H392 V282 C392 348 340 384 286 390 L300 420 H186 L198 384 C146 366 110 322 110 282 Z" fill="#ffffff"/>
+  <rect x="104" y="236" width="294" height="30" rx="15" fill="#e6f2ec"/>
+  <!-- water spray -->
+  <path d="M168 228 C176 170 204 130 240 112" fill="none" stroke="#6fc3ff" stroke-width="16" stroke-linecap="round"/>
+  <circle cx="252" cy="104" r="10" fill="#6fc3ff"/><circle cx="226" cy="90" r="8" fill="#6fc3ff"/><circle cx="262" cy="78" r="7" fill="#6fc3ff"/>
+</svg>

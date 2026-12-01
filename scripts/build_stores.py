@@ -1,52 +1,34 @@
-"""Build stores.json: every 7-ELEVEN in Taiwan from an OpenStreetMap extract.
+"""Build stores.json: every 7-ELEVEN in Taiwan, with whether it has a public toilet.
 
-Usage: python scripts/build_stores.py taiwan-latest.osm.pbf stores.json
-Output: {"updated": "...", "stores": [[id, lat, lon, name, addr, toilets], ...]}
+Source: the store file behind uniopen.com's store map (統一超商), downloaded once per run.
+Usage: python scripts/build_stores.py uniopen_stores.json stores.json
+Output: {"updated", "source", "stores": [[id, lat, lon, name, addr, toilets], ...]}
+toilets: "yes" if the store lists the toilet service (code 02), else "no".
 """
-import json, re, sys, datetime
-import osmium
+import json, sys, datetime
 
-NAME = re.compile(r"7[-‐‑–]?\s?(eleven|11)|統一超商", re.I)
+TOILET = "02"
 
-OTHER = re.compile(r"familymart|全家|萊爾富|hi-?life|ok\s?mart|美廉社", re.I)
+src = json.load(open(sys.argv[1], encoding="utf-8"))
+out = []
+for s in src:
+    if s.get("type") != "7-11":
+        continue
+    loc = s.get("loc") or []
+    if len(loc) != 2 or not loc[0] or not loc[1]:
+        continue
+    lon, lat = float(loc[0]), float(loc[1])
+    if not (21 < lat < 27 and 118 < lon < 123):
+        continue
+    name = "7-ELEVEN " + str(s.get("name", "")).strip()
+    if not name.endswith("門市"):
+        name += "門市"
+    out.append(["u" + str(s["id"]), round(lat, 6), round(lon, 6), name,
+                str(s.get("address", "")).strip(), "yes" if TOILET in (s.get("services") or []) else "no"])
 
-def is_711(t):
-    if OTHER.search(t.get("name", "") + " " + t.get("brand", "")):
-        return False
-    if t.get("brand:wikidata") == "Q259340":
-        return True
-    return t.get("shop") == "convenience" and bool(NAME.search(t.get("name", "") + " " + t.get("brand", "")))
-
-def info(t):
-    name = t.get("name") or "7-ELEVEN"
-    br = t.get("branch") or t.get("branch:zh") or ""
-    if br and br not in name:
-        name += " " + br + ("" if br.endswith("門市") else "門市")
-    addr = "".join(x for x in [t.get("addr:city"), t.get("addr:district"), t.get("addr:street"),
-                               (t.get("addr:housenumber") + "號") if t.get("addr:housenumber") else ""] if x) or t.get("addr:full", "")
-    toilets = t.get("toilets", "")
-    return name, addr, toilets if toilets in ("yes", "no") else ""
-
-class H(osmium.SimpleHandler):
-    def __init__(self):
-        super().__init__()
-        self.out = []
-    def node(self, n):
-        t = dict(n.tags)
-        if is_711(t) and n.location.valid():
-            self.out.append(["n%d" % n.id, round(n.location.lat, 6), round(n.location.lon, 6), *info(t)])
-    def way(self, w):
-        t = dict(w.tags)
-        if not is_711(t):
-            return
-        pts = [(nd.lat, nd.lon) for nd in w.nodes if nd.location.valid()]
-        if pts:
-            self.out.append(["w%d" % w.id, round(sum(p[0] for p in pts) / len(pts), 6),
-                             round(sum(p[1] for p in pts) / len(pts), 6), *info(t)])
-
-h = H()
-h.apply_file(sys.argv[1], locations=True)
-h.out.sort(key=lambda s: s[0])
-json.dump({"updated": datetime.date.today().isoformat(), "source": "© OpenStreetMap contributors, ODbL",
-           "stores": h.out}, open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
-print(len(h.out), "stores")
+if len(out) < 5000:
+    sys.exit("only %d stores parsed; source format may have changed, keeping the old list" % len(out))
+out.sort(key=lambda r: r[0])
+json.dump({"updated": datetime.date.today().isoformat(), "source": "uniopen（統一超商）",
+           "stores": out}, open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+print(len(out), "stores,", sum(r[5] == "yes" for r in out), "with toilets")

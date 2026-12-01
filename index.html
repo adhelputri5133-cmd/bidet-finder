@@ -789,7 +789,7 @@ textarea{width:100%;font:inherit;font-size:16px;border:1px solid var(--line);bor
   <p id="cnt"></p>
   <p>標記只存在這支手機的瀏覽器裡。換手機或清除瀏覽資料前，先匯出備份。</p>
   <div class="row"><button type="button" id="exp">匯出備份</button><label style="flex:1"><button type="button" id="impBtn" style="width:100%">匯入備份</button><input type="file" id="imp" accept=".json,application/json" hidden></label></div>
-  <p class="small" id="src">門市資料來自 OpenStreetMap，每週更新一次，可能缺少少數新開或改址的門市。地圖 © OpenStreetMap 貢獻者。</p>
+  <p class="small" id="src">門市與「有廁所（官方）」資料來自 uniopen（統一超商），每兩週更新一次。地圖 © OpenStreetMap 貢獻者。</p>
   <div class="row"><button type="button" id="moreClose" class="primary">關閉</button></div>
 </div></dialog>
 
@@ -820,12 +820,14 @@ function status(t,err){const s=$('#status');s.textContent=t;s.className=err?'err
 
 function info(s){
   const m=marks[s.id]||{};
-  const osmToilet=s.tags.toilets==='yes'?'yes':s.tags.toilets==='no'?'no':'';
-  return {toilet:m.toilet??osmToilet, bidet:m.bidet??'', note:m.note||'', mine:!!marks[s.id]};
+  const off=s.tags.toilets==='yes'?'yes':s.tags.toilets==='no'?'no':'';
+  const ut=m.toilet||(m.bidet==='yes'?'yes':'');
+  return {toilet:ut||off, official:!ut&&!!off, bidet:m.bidet??'', note:m.note||'', mine:!!marks[s.id]};
 }
 function cls(i){return i.bidet==='yes'?'bidet':i.toilet==='yes'?'toilet':i.toilet==='no'?'notoilet':''}
 function tagHtml(i){
-  const t=i.toilet==='yes'?'<span class="tag yes">有廁所</span>':i.toilet==='no'?'<span class="tag no">沒廁所</span>':'<span class="tag">廁所未知</span>';
+  const o=i.official?'（官方）':'';
+  const t=i.toilet==='yes'?'<span class="tag yes">有廁所'+o+'</span>':i.toilet==='no'?'<span class="tag no">'+(i.official?'官方未列廁所':'沒廁所')+'</span>':'<span class="tag">廁所未知</span>';
   const b=i.bidet==='yes'?'<span class="tag bd yes">有免治</span>':i.bidet==='no'?'<span class="tag no">沒免治</span>':'<span class="tag">免治未知</span>';
   return t+b+(i.note?'<span class="tag">'+esc(i.note.slice(0,30))+'</span>':'');
 }
@@ -881,13 +883,25 @@ async function fetchStores(c,R){
 }
 
 let allStores=null;
+// marks made on an older store list: move each to the store now within 80 m of it
+function migrateMarks(all){
+  const ids=new Set(all.map(s=>s.id));let moved=0;
+  for(const [id,m] of Object.entries(marks)){
+    if(ids.has(id)||!isFinite(m.lat)||!isFinite(m.lon))continue;
+    let best=null,bd=80;
+    for(const s of all){if(Math.abs(s.lat-m.lat)>.001||Math.abs(s.lon-m.lon)>.001)continue;const d=hav(m,s);if(d<bd){bd=d;best=s}}
+    if(best&&!marks[best.id]){marks[best.id]={...m,name:best.name,lat:best.lat,lon:best.lon};delete marks[id];moved++}
+  }
+  if(moved)save(KEY,marks);
+}
 async function loadAll(){
   if(allStores)return allStores;
   const res=await fetch('stores.json',{cache:'no-cache'});
   if(!res.ok)throw new Error('HTTP '+res.status);
   const j=await res.json();
   allStores=j.stores.filter(a=>!/familymart|全家|萊爾富|hi-?life|ok\s?mart/i.test(a[3])).map(a=>({id:a[0],lat:a[1],lon:a[2],name:a[3],addr:a[4],tags:{toilets:a[5]}}));
-  allStores.updated=j.updated;
+  allStores.updated=j.updated;allStores.source=j.source||'OpenStreetMap';
+  migrateMarks(allStores);
   return allStores;
 }
 
@@ -1003,7 +1017,7 @@ $('#markForm').addEventListener('submit',e=>{
 });
 
 // backup
-$('#more').onclick=()=>{if(allStores?.updated)$('#src').textContent='門市資料來自 OpenStreetMap（全台 '+allStores.length+' 家，'+allStores.updated+' 更新），可能缺少少數新開或改址的門市。地圖 © OpenStreetMap 貢獻者。';const v=Object.values(marks);$('#cnt').textContent='已標記 '+v.length+' 家，其中 '+v.filter(m=>m.bidet==='yes').length+' 家有免治。';$('#moreDlg').showModal()};
+$('#more').onclick=()=>{if(allStores?.updated)$('#src').textContent='門市資料來自 '+allStores.source+'（全台 '+allStores.length+' 家，'+allStores.updated+' 更新）。標「官方」的廁所資訊來自統一超商，實際以門市為準。地圖 © OpenStreetMap 貢獻者。';const v=Object.values(marks);$('#cnt').textContent='已標記 '+v.length+' 家，其中 '+v.filter(m=>m.bidet==='yes').length+' 家有免治。';$('#moreDlg').showModal()};
 $('#moreClose').onclick=()=>$('#moreDlg').close();
 $('#exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(marks,null,1)],{type:'application/json'}));a.download='沖水器地圖-標記備份.json';document.body.appendChild(a);a.click();a.remove()};
 $('#impBtn').onclick=()=>$('#imp').click();

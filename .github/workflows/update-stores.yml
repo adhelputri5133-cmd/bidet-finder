@@ -4,22 +4,26 @@ on:
   push:
     paths: [scripts/build_stores.py, .github/workflows/update-stores.yml]
   schedule:
-    - cron: "0 19 * * 0" # every Monday 03:00 Taiwan time
+    - cron: "0 19 * * 0" # Monday 03:00 Taiwan time; the job only runs on even ISO weeks (every two weeks)
 permissions:
   contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      - name: Every two weeks only
+        id: gate
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ] && [ $(( 10#$(date +%V) % 2 )) -ne 0 ]; then echo "run=no" >> "$GITHUB_OUTPUT"; else echo "run=yes" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: pip install osmium && sudo apt-get install -y -q osmium-tool
-      - run: curl -fsSL --retry 5 --retry-delay 30 --retry-all-errors -o taiwan.osm.pbf https://download.geofabrik.de/asia/taiwan-latest.osm.pbf
-      - run: osmium tags-filter taiwan.osm.pbf nwr/shop=convenience nwr/brand:wikidata=Q259340 -o shops.osm.pbf
-      - run: python scripts/build_stores.py shops.osm.pbf stores.json
+        if: steps.gate.outputs.run == 'yes'
+      - name: Download store file (one request)
+        if: steps.gate.outputs.run == 'yes'
+        run: curl -fsSL --retry 5 --retry-delay 60 --retry-all-errors -A "bidet-finder (personal store map; github.com/${{ github.repository }})" -o uniopen_stores.json https://cdn.uniopen.com/static_resources/stores_v2/stores.json
+      - if: steps.gate.outputs.run == 'yes'
+        run: python3 scripts/build_stores.py uniopen_stores.json stores.json
       - name: Commit if changed
+        if: steps.gate.outputs.run == 'yes'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898+github-actions[bot]@users.noreply.github.com"

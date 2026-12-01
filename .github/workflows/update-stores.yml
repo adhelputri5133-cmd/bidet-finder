@@ -19,7 +19,7 @@ jobs:
         if: steps.gate.outputs.run == 'yes'
       - name: Download store file (one request)
         if: steps.gate.outputs.run == 'yes'
-        run: curl -fsSL --retry 5 --retry-delay 60 --retry-all-errors -A "bidet-finder (personal store map; github.com/${{ github.repository }})" -o uniopen_stores.json https://cdn.uniopen.com/static_resources/stores_v2/stores.json
+        run: curl -fsSL --retry 5 --retry-delay 60 --retry-all-errors -o uniopen_stores.json https://cdn.uniopen.com/static_resources/stores_v2/stores.json
       - if: steps.gate.outputs.run == 'yes'
         run: python3 scripts/build_stores.py uniopen_stores.json stores.json
       - name: Commit if changed

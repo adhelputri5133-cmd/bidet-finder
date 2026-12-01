@@ -726,10 +726,24 @@ textarea{width:100%;font:inherit;font-size:16px;border:1px solid var(--line);bor
 .row button{flex:1}
 .primary{background:var(--green);color:#fff;border:0}
 .small{font-size:13px;color:var(--mute);margin-top:10px}
+.search{display:flex;gap:8px;padding:10px 16px 0}
+.search input{flex:1;font:inherit;font-size:16px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);color:var(--ink)}
+.search button{background:var(--green);color:#fff;border:0}
+#results{list-style:none;margin:8px 16px 0;padding:0;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+#results li{padding:10px 12px;border-bottom:1px solid var(--line);cursor:pointer}
+#results li:last-child{border-bottom:0}
+#results li:active,#results li:hover{background:var(--card)}
+#results small{display:block;color:var(--mute);font-size:13px;line-height:1.3}
+#results .note{color:var(--mute);cursor:default}
+[hidden]{display:none!important}
+#placeBar{display:flex;gap:8px;align-items:center;margin:8px 16px 0;padding:6px 6px 6px 12px;border-radius:10px;background:color-mix(in srgb,var(--red) 10%,var(--bg));font-size:14px}
+#placeBar span{flex:1}
+#placeBar button{min-height:36px;font-size:14px}
+.place{width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--red);border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
 .me{width:18px;height:18px;border-radius:50%;background:var(--blue);border:3px solid #fff;box-shadow:0 0 0 2px var(--blue)}
 .pin{width:28px;height:28px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);display:grid;place-items:center}
 .pin i{transform:rotate(45deg);font-style:normal;color:#fff;font-size:12px;font-weight:700}
-@media(min-width:900px){body{display:grid;grid-template-columns:minmax(0,1fr) 420px;grid-template-rows:auto auto auto auto 1fr}header,.stripe{grid-column:1/3}#map{grid-row:3/6;height:auto}.bar,#status,#list{grid-column:2}}
+@media(min-width:900px){body{display:grid;grid-template-columns:minmax(0,1fr) 420px;grid-template-rows:auto auto auto auto auto auto auto 1fr}header,.stripe{grid-column:1/3}#map{grid-row:3/9;height:auto}.search,#results,#placeBar,.bar,#status,#list{grid-column:2}}
 </style>
 </head>
 <body>
@@ -740,6 +754,9 @@ textarea{width:100%;font:inherit;font-size:16px;border:1px solid var(--line);bor
 </header>
 <div class="stripe"></div>
 <div id="map"></div>
+<form class="search" id="searchForm" role="search"><input id="q" type="search" placeholder="輸入地址、車站、地標或門市" enterkeyhint="search" autocomplete="off" aria-label="搜尋地點"><button type="submit">搜尋</button></form>
+<ul id="results" hidden></ul>
+<div id="placeBar" hidden><span id="placeName"></span><button type="button" id="backMe">回到我的位置</button></div>
 <div class="bar">
   <button class="chip" data-f="all" aria-pressed="true" type="button">全部</button>
   <button class="chip" data-f="toilet" aria-pressed="false" type="button">有廁所</button>
@@ -869,7 +886,7 @@ async function loadAll(){
   const res=await fetch('stores.json',{cache:'no-cache'});
   if(!res.ok)throw new Error('HTTP '+res.status);
   const j=await res.json();
-  allStores=j.stores.map(a=>({id:a[0],lat:a[1],lon:a[2],name:a[3],addr:a[4],tags:{toilets:a[5]}}));
+  allStores=j.stores.filter(a=>!/familymart|全家|萊爾富|hi-?life|ok\s?mart/i.test(a[3])).map(a=>({id:a[0],lat:a[1],lon:a[2],name:a[3],addr:a[4],tags:{toilets:a[5]}}));
   allStores.updated=j.updated;
   return allStores;
 }
@@ -894,14 +911,18 @@ async function refresh(){
   }
   save(CACHE,{c:me,stores,at:Date.now()});
   const n=stores.filter(s=>hav(me,s)<=R).length;
-  status(n?'找到 '+n+' 家，最近的在上面。點「標記」記下廁所和免治。':'範圍內沒有門市，試試把範圍調大。');
+  status(n?(placeLabel?'離「'+placeLabel+'」':'附近')+'找到 '+n+' 家，最近的在上面。點「標記」記下廁所和免治。':'範圍內沒有門市，試試把範圍調大。');
   render();
 }
 
-function setMe(lat,lon,acc,manual){
-  me={lat,lon};
-  if(!meMarker)meMarker=L.marker([lat,lon],{icon:L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[18,18],iconAnchor:[9,9]}),zIndexOffset:1000}).addTo(map);
-  else meMarker.setLatLng([lat,lon]);
+let placeLabel='';
+const meIcon=L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[18,18],iconAnchor:[9,9]});
+const placeIcon=L.divIcon({className:'',html:'<div class="place"></div>',iconSize:[26,26],iconAnchor:[13,30]});
+function setMe(lat,lon,acc,label){
+  me={lat,lon};placeLabel=label||'';
+  $('#placeBar').hidden=!placeLabel;$('#placeName').textContent=placeLabel?'以「'+placeLabel+'」為中心':'';
+  if(!meMarker)meMarker=L.marker([lat,lon],{icon:placeLabel?placeIcon:meIcon,zIndexOffset:1000}).addTo(map);
+  else{meMarker.setLatLng([lat,lon]);meMarker.setIcon(placeLabel?placeIcon:meIcon)}
   if(radiusCircle)radiusCircle.remove();
   radiusCircle=L.circle([lat,lon],{radius:+$('#radius').value,color:'#0b7a4b',weight:1,fillOpacity:.05}).addTo(map);
   map.setView([lat,lon],+$('#radius').value>1500?14:15);
@@ -917,9 +938,44 @@ function locate(){
         const c=load(CACHE,null);if(c&&c.stores&&!stores.length){stores=c.stores;render()}},
     {enableHighAccuracy:true,timeout:15000,maximumAge:30000});
 }
-map.on('click',e=>setMe(e.latlng.lat,e.latlng.lng,0,true));
+map.on('click',e=>setMe(e.latlng.lat,e.latlng.lng,0,'地圖上選的位置'));
 $('#locate').onclick=locate;
-$('#radius').onchange=()=>{if(me)setMe(me.lat,me.lon);else render()};
+$('#radius').onchange=()=>{if(me)setMe(me.lat,me.lon,0,placeLabel);else render()};
+$('#backMe').onclick=()=>{$('#q').value='';$('#results').hidden=true;locate()};
+
+// place search: store names in the local list first, then OpenStreetMap geocoders
+const TW='119.3,21.8,122.1,25.4';
+async function nominatim(q){
+  const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=tw&accept-language=zh-TW&q='+encodeURIComponent(q));if(!r.ok)throw 0;
+  return (await r.json()).map(x=>({name:x.name||x.display_name.split(',')[0],sub:x.display_name.split(',').slice(1,4).join(',').trim(),lat:+x.lat,lon:+x.lon}));
+}
+async function geocode(q){
+  // OpenStreetMap often lacks house numbers in Taiwan: retry at lane, then road level
+  const vars=[q,q.replace(/\d+(之\d+)?號.*$/,''),q.replace(/\d+(巷|弄).*$/,'')].filter((v,i,a)=>v.trim()&&a.indexOf(v)===i);
+  for(let i=0;i<vars.length;i++){
+    try{const out=await Promise.race([nominatim(vars[i]),new Promise((_,j)=>setTimeout(()=>j(0),8000))]);
+      if(out.length)return i?out.map(x=>({...x,sub:'找不到門牌，先用路段位置 · '+x.sub})):out}catch(e){}
+  }
+  try{const r=await fetch('https://photon.komoot.io/api/?limit=6&bbox='+TW+'&q='+encodeURIComponent(q));
+    return (await r.json()).features.map(f=>{const p=f.properties;return {name:p.name||p.street||q,sub:[p.city||p.county,p.district,p.street,p.housenumber].filter(Boolean).join(' '),lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0]}})}catch(e){}
+  return [];
+}
+let found=[];
+function showResults(list,msg){
+  const ul=$('#results');ul.hidden=false;found=list;
+  ul.innerHTML=list.map((x,i)=>'<li data-i="'+i+'">'+esc(x.name)+(x.sub?'<small>'+esc(x.sub)+'</small>':'')+'</li>').join('')+(msg?'<li class="note">'+esc(msg)+'</li>':'');
+}
+$('#searchForm').addEventListener('submit',async e=>{
+  e.preventDefault();const q=$('#q').value.trim();if(!q)return;$('#q').blur();
+  showResults([],'搜尋中…');
+  let local=[];
+  try{const all=await loadAll();const k=q.replace(/\s/g,'').toLowerCase();
+    local=all.filter(s=>(s.name+s.addr).replace(/\s/g,'').toLowerCase().includes(k)).slice(0,3).map(s=>({name:s.name,sub:s.addr||'7-ELEVEN 門市',lat:s.lat,lon:s.lon}))}catch(err){}
+  const geo=await geocode(q);
+  const list=local.concat(geo);
+  showResults(list,list.length?'':'找不到「'+q+'」。試試更完整的地址，或加上縣市，例如「台中 一中街」。');
+});
+$('#results').addEventListener('click',e=>{const li=e.target.closest('li[data-i]');if(!li)return;const x=found[+li.dataset.i];$('#results').hidden=true;setMe(x.lat,x.lon,0,x.name)});
 loadAll().catch(()=>{});
 document.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{filter=b.dataset.f;document.querySelectorAll('.chip').forEach(x=>x.setAttribute('aria-pressed',x===b));render()});
 

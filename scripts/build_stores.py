@@ -8,7 +8,11 @@ import osmium
 
 NAME = re.compile(r"7[-‐‑–]?\s?(eleven|11)|統一超商", re.I)
 
+OTHER = re.compile(r"familymart|全家|萊爾富|hi-?life|ok\s?mart|美廉社", re.I)
+
 def is_711(t):
+    if OTHER.search(t.get("name", "") + " " + t.get("brand", "")):
+        return False
     if t.get("brand:wikidata") == "Q259340":
         return True
     return t.get("shop") == "convenience" and bool(NAME.search(t.get("name", "") + " " + t.get("brand", "")))
